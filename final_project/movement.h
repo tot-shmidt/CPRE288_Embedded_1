@@ -1,0 +1,89 @@
+#ifndef MOVEMENT_H
+#define MOVEMENT_H
+
+#include "open_interface.h"
+
+// ~~~~~~~~~~~~~~~~ DATA STRUCTURES ~~~~~~~~~~~~~~~~~~~~~~~~
+
+/*
+ * Represent any point, like center of the roomba or pillar of a shelf. It is relative to (0, 0) of the roomba.
+ */
+struct Point {
+    double x;
+    double y;
+};
+
+/*
+ * Keeps track of the roomba's position during entire program execution.
+ */
+struct RobotPose {
+    double heading_deg;
+    double heading_rad;     // Having this saves us computations during movement in robotPose_update
+
+    struct Point point;
+};
+
+extern struct RobotPose robotPose;
+
+/*
+ *  Options for the return status of the movement.
+ */
+typedef enum {
+    MOVE_SUCCESS,
+    HIT_BUMP_L,
+    HIT_BUMP_R,
+    CLIFF_BOUNDARY_L,
+    CLIFF_BOUNDARY_R,
+    CLIFF_BOUNDARY_FL,
+    CLIFF_BOUNDARY_FR,
+    CLIFF_HOLE_L,
+    CLIFF_HOLE_FL,
+    CLIFF_HOLE_FR,
+    CLIFF_HOLE_R,
+    MOVE_ABORTED_UART
+} MoveStatus;
+
+
+struct oi_t;
+
+// ~~~~~~~~~~~~~~~~ FUNCTION PROTOTYPES ~~~~~~~~~~~~~~~~~~~~
+
+/*
+ * Updates RobotPose struct based on current movement or rotation. dist_delta comes in centimeters, angle_delta in degrees.
+ * For angle we send degrees only, and the value in radians updates as well.
+ */
+void robotPose_update(double dist_delta, double angle_delta)
+
+/*
+ * Moves the robot forward for a certain distance based on centimeters parameter.
+ * You can pass decimal distance, like 25.6 centimeters. To move backwards, pass negative distance with negative wheelsSpeed.
+ * Every loop tick check bumpers + 4 cliff sensors, and stops immediately returning why it stopped.
+ */
+MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed, char safeMovement);
+
+/*
+ * Moves the robot forward for a certain distance based on centimeters parameter.
+ */
+void moveForward(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed);
+
+/*
+ * Performs forward movement but with obstacle(bump) detection and go around logic.
+ */
+int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed);
+
+/*
+ * Turns the robot to a certain angle without displacement.
+ */
+void turnToAngle(oi_t *sensor_data, double desiredAngle);
+
+/*  Since the sensor's center is different form the robots center, and robots turns based on its center,
+ *  we need to re-adjust angle from the sensor to be the angle from the center of the robot.
+ *  There is a distance from robot's to sensor's centers. */
+void calculate_adjusted_angle(double *sensor_angle, int *dist_to_move);
+
+void handleBump(oi_t *sensor_data, char sensorTriggered, double *traveled);
+
+char checkBump(oi_t *sensor_data);
+
+
+#endif

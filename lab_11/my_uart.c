@@ -38,6 +38,7 @@ void uart_init(int baud) {
     UART1_CTL_R |= 0b001100000001;        // enable UART1 and RXE and TXE bits.
 }
 
+
 void uart_sendChar(char data) {
     // Make sure transmit FIFO is not full. Check TXFF bit (5) is not set.
     while ((UART1_FR_R & 0x20) != 0)
@@ -45,6 +46,7 @@ void uart_sendChar(char data) {
 
     UART1_DR_R = data;
 }
+
 
 char uart_receive(void) {
     // Make sure receive FIFO is not empty. check that RXFE bit (4) is not set.
@@ -62,6 +64,7 @@ char uart_receive(void) {
 
     return symbol;
 }
+
 
 void uart_sendStr(const char *data) {
     int i = 0;

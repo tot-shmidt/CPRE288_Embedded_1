@@ -17,7 +17,8 @@ struct Point {
  * Keeps track of the roomba's position during entire program execution.
  */
 struct RobotPose {
-    double heading_deg;
+    double heading_deg;     // Compas direction. If I pick up the cybot, preserving its orientation, and
+                            // place it at (0, 0), heading_deg will show orientation relative to initial 90 deg.
     double heading_rad;     // Having this saves us computations during movement in robotPose_update
 
     struct Point point;
@@ -52,7 +53,12 @@ struct oi_t;
  * Updates RobotPose struct based on current movement or rotation. dist_delta comes in centimeters, angle_delta in degrees.
  * For angle we send degrees only, and the value in radians updates as well.
  */
-void robotPose_update(double dist_delta, double angle_delta)
+void robotPose_update(double dist_delta, double angle_delta);
+
+/*
+ * Wraps angle in degrees into range (-180, 180] degrees, so we don't have angles like -750 degrees.
+ */
+double normalize_angle(double angle);
 
 /*
  * Moves the robot forward for a certain distance based on centimeters parameter.
@@ -62,9 +68,16 @@ void robotPose_update(double dist_delta, double angle_delta)
 MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed, char safeMovement);
 
 /*
- * Moves the robot forward for a certain distance based on centimeters parameter.
+ * Turns toward a global (x, y) target point and drives straight to it.
+ * pass a positive wheelsSpeed since distance is always >= 0.
  */
-void moveForward(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed);
+MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement);
+
+
+///*
+// * Moves the robot forward for a certain distance based on centimeters parameter.
+// */
+//void moveForward(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed);
 
 /*
  * Performs forward movement but with obstacle(bump) detection and go around logic.
@@ -74,7 +87,12 @@ int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheels
 /*
  * Turns the robot to a certain angle without displacement.
  */
-void turnToAngle(oi_t *sensor_data, double desiredAngle);
+void turnDegrees(oi_t *sensor_data, double desiredAngle);
+
+/*
+ * Rotates the robot to face an absolute global heading (in degrees), relatively to global X,Y axis.
+ */
+void turnGlobalHeading(oi_t *sensor_data, double target_heading);
 
 /*  Since the sensor's center is different form the robots center, and robots turns based on its center,
  *  we need to re-adjust angle from the sensor to be the angle from the center of the robot.

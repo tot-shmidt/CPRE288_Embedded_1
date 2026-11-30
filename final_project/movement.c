@@ -6,8 +6,8 @@
 
 #define PI 3.14159265358979323846
 
-#define DIST_SCALE  1.0   // actual_cm / reported_cm
-#define ANGLE_SCALE 1.0   // actual_deg / reported_deg
+#define DIST_SCALE  1.0             // actual_cm / reported_cm
+#define ANGLE_SCALE 1.0             // actual_deg / reported_deg
 #define HOLE_MAX_SIGNAL      1000
 #define BOUNDARY_MIN_SIGNAL  2700
 
@@ -25,7 +25,7 @@ void robotPose_update(double dist_delta, double angle_delta) {
 
     // Update robotPose angle if angle_delta is not zero, and rotation has happened.
     if (angle_delta != 0) {
-        robotPose.heading_deg += angle_delta;
+        robotPose.heading_deg = normalize_angle(robotPose.heading_deg + angle_delta);
         robotPose.heading_rad = robotPose.heading_deg * (PI / 180.0);
     }
 
@@ -35,7 +35,6 @@ void robotPose_update(double dist_delta, double angle_delta) {
         robotPose.point.y += dist_delta * sin(robotPose.heading_rad);
     }
 }
-
 
 
 /*
@@ -140,6 +139,35 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
     }
 }
 
+/*
+ * Turns toward a global (x, y) target point and drives straight to it.
+ * pass a positive wheelsSpeed since distance is always >= 0.
+ */
+MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement) {
+    // Find lengths of adjacent and oposite sides of "Manhattan distance" triangle.
+    double dx = target.x - robotPose.point.x;
+    double dy = target.y - robotPose.point.y;
+
+    // Find distance to the point by calculating hypotenus of the triangle.
+    double distance = sqrt((dx * dx) + (dy * dy));
+
+    // Already at the target
+    if (distance < 1.0) {
+        return MOVE_SUCCESS;
+    }
+
+    // Find new heading to the target in degrees. This heading has nothing to do with heading from (0, 0) to the target,
+    // as here we are calculating compas direction from the current point to the target. The fact that CyBot will be off
+    // to the target if we place it at (0, 0), and make it move to new heading is logical.
+    double target_heading = atan2(dy, dx) * (180.0 / PI);
+
+    // Rotate to the target point.
+    turnGlobalHeading(sensor_data, target_heading);
+
+    // Drive to the target point and return status of the movement.
+    return moveForward(sensor_data, distance, wheelsSpeed, safeMovement);
+}
+
 
 /*
  * Moves the robot forward for a certain distance based on centimeters parameter.
@@ -147,46 +175,46 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
  * To move backwards, pass negative distance with negative wheelsSpeed.
  * TO-DO: Every loop tick check bumpers + all 4 cliff sensors (what is UART abort?), and stops immediately returning why it stopped (MOVE_OK, HIT_BOUNDARY_FL( what is FL?), HIT_HOLE, HIT_BUMP_L
  */
-void moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed) {
-   double traveled = 0;     // This accumulates how much the Roomba has traveled during current function call.
-
-   oi_setWheels(wheelsSpeed, wheelsSpeed);
-
-   // Forward movement.
-   if (distanceCentimeters >= 0) {
-       while (traveled < distanceCentimeters * 10) {    // We convert centimeters to millimeters
-           oi_update(sensor_data);
-
-           // Update robot's coordinates
-           robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);  // Divide by 10 to pass centimeters
-
-           // Add traveled distance to the accumulator
-           traveled = traveled + sensor_data->distance;
-       }
-   }
-
-   // Backward movement
-   else if (distanceCentimeters < 0) {
-      while (traveled > distanceCentimeters * 10) {     // We convert centimeters to millimeters
-          oi_update(sensor_data);
-
-          // Update robot's coordinates
-          robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);  // Divide by 10 to pass centimeters
-
-          // Add traveled distance to the accumulator
-          traveled = traveled + sensor_data->distance;
-      }
-  }
-
-   oi_setWheels(0, 0); // stop moving, the robot is at its destination
-}
+//void moveForward(oi_t *sensor_data, double distanceCentimeters, short wheelsSpeed) {
+//   double traveled = 0;     // This accumulates how much the Roomba has traveled during current function call.
+//
+//   oi_setWheels(wheelsSpeed, wheelsSpeed);
+//
+//   // Forward movement.
+//   if (distanceCentimeters >= 0) {
+//       while (traveled < distanceCentimeters * 10) {    // We convert centimeters to millimeters
+//           oi_update(sensor_data);
+//
+//           // Update robot's coordinates
+//           robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);  // Divide by 10 to pass centimeters
+//
+//           // Add traveled distance to the accumulator
+//           traveled = traveled + sensor_data->distance;
+//       }
+//   }
+//
+//   // Backward movement
+//   else if (distanceCentimeters < 0) {
+//      while (traveled > distanceCentimeters * 10) {     // We convert centimeters to millimeters
+//          oi_update(sensor_data);
+//
+//          // Update robot's coordinates
+//          robotPose_update((sensor_data->distance) / 10.0, sensor_data->angle);  // Divide by 10 to pass centimeters
+//
+//          // Add traveled distance to the accumulator
+//          traveled = traveled + sensor_data->distance;
+//      }
+//  }
+//
+//   oi_setWheels(0, 0); // stop moving, the robot is at its destination
+//}
 
 
 /*
  * Turns the robot on certain angle in degrees.
  * Positive angle - counter-clockwise, negative angle - clockwise.
  */
-void turnToAngle(oi_t *sensor_data, double desiredAngle) {
+void turnDegrees(oi_t *sensor_data, double desiredAngle) {
     double totalAngle = 0;           // This will accumulate the change in angle until it reaches degrees
 
     // Set the wheels according to the direction of the turn.
@@ -219,44 +247,69 @@ void turnToAngle(oi_t *sensor_data, double desiredAngle) {
 
 
 /*
- * This function performs forward movement but with obstacle(bump) detection and go around logic.
+ * Rotates the robot to face an absolute global heading (in degrees), relatively to global X,Y axis.
+ * You say "face towards 45 absolute degrees", and CyBot rotates.
  */
-int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed) {
-    double traveled = 0;        // Is this in millimeters?
-    double distanceMillimeters = distanceCentimeters * 10.0;
-    char bumpReading;
+void turnGlobalHeading(oi_t *sensor_data, double target_heading) {
+    double angle_delta = normalize_angle(target_heading - robotPose.heading_deg);
+    turnDegrees(sensor_data, angle_delta);
+}
 
-    oi_setWheels(150, 150);
 
-    while (traveled < distanceMillimeters) {    // We convert centimeters to millimeters
-        oi_update(sensor_data);
-
-        // Check bump
-        bumpReading = checkBump(sensor_data);
-
-        // Handle bumps or proceed with forward direction
-        if (bumpReading =='\0') {
-            traveled = traveled + sensor_data->distance;
-        } else {
-            // Stop moving as we bumped.
-            oi_setWheels(0, 0);
-
-            if (bumpReading == 'r') {
-                uart_sendStr("\r\nRight bumper bumped!\r\n");
-                handleBump(sensor_data, 'r', &traveled);
-            } else if (bumpReading == 'l') {
-                uart_sendStr("\r\nLeft bumper bumped!\r\n");
-                handleBump(sensor_data, 'l', &traveled);
-            }
-
-            return 1;
-        }
+/*
+ * Wraps angle in degrees into range (-180, 180] degrees, so we don't have angles like -750 degrees.
+ */
+double normalize_angle(double angle) {
+    while (angle > 180.0) {
+        angle -= 360.0;
+    }
+    while (angle <= -180.0) {
+        angle += 360.0;
     }
 
-    // If here, a roomba could finish the whole distance without bumping anything.
-    oi_setWheels(0, 0);
-    return 0;
+    return angle;
 }
+
+
+/*
+ * This function performs forward movement but with obstacle(bump) detection and go around logic.
+ */
+//int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed) {
+//    double traveled = 0;        // Is this in millimeters?
+//    double distanceMillimeters = distanceCentimeters * 10.0;
+//    char bumpReading;
+//
+//    oi_setWheels(150, 150);
+//
+//    while (traveled < distanceMillimeters) {    // We convert centimeters to millimeters
+//        oi_update(sensor_data);
+//
+//        // Check bump
+//        bumpReading = checkBump(sensor_data);
+//
+//        // Handle bumps or proceed with forward direction
+//        if (bumpReading =='\0') {
+//            traveled = traveled + sensor_data->distance;
+//        } else {
+//            // Stop moving as we bumped.
+//            oi_setWheels(0, 0);
+//
+//            if (bumpReading == 'r') {
+//                uart_sendStr("\r\nRight bumper bumped!\r\n");
+//                handleBump(sensor_data, 'r', &traveled);
+//            } else if (bumpReading == 'l') {
+//                uart_sendStr("\r\nLeft bumper bumped!\r\n");
+//                handleBump(sensor_data, 'l', &traveled);
+//            }
+//
+//            return 1;
+//        }
+//    }
+//
+//    // If here, a roomba could finish the whole distance without bumping anything.
+//    oi_setWheels(0, 0);
+//    return 0;
+//}
 
 
 /*
@@ -276,40 +329,40 @@ char checkBump(oi_t *sensor_data) {
 /*
  * Bump avoidance logic
  */
-void handleBump(oi_t *sensor_data, char sensorTriggered, double *traveled) {
-    int backupDistance = -15;
-    short backupSpeed = -100;
-    double desiredAngle = 45;
-    int lateralDistance = 25;
-    short lateralSpeed = 100;
-
-    // Backup for backupDistance
-    moveForward(sensor_data, backupDistance, backupSpeed);
-
-    // Turn to the correct side
-    if (sensorTriggered == 'r') {
-        turnToAngle(sensor_data, desiredAngle);              // perform counter-clockwise turn
-    } else if (sensorTriggered == 'l') {
-        turnToAngle(sensor_data, -desiredAngle);             // perform clockwise turn
-    } else {
-        printf("%s", "Something went crazy if we are here!");
-    }
-
-    // Move laterally
-    moveForward(sensor_data, lateralDistance, lateralSpeed);
-
-    // Turn to the initial orientation
-    if (sensorTriggered == 'r') {
-        turnToAngle(sensor_data, -desiredAngle);            // perform clockwise turn
-    } else if (sensorTriggered == 'l') {
-        turnToAngle(sensor_data, desiredAngle);             // perform counter-clockwise turn
-    } else {
-        printf("%s", "Something went crazy if we are here!");
-    }
-
-    // We subtract 150 millimeters from traveled distance, compensating 15cm back up movement
-    *traveled = *traveled - 150;
-}
+//void handleBump(oi_t *sensor_data, char sensorTriggered, double *traveled) {
+//    int backupDistance = -15;
+//    short backupSpeed = -100;
+//    double desiredAngle = 45;
+//    int lateralDistance = 25;
+//    short lateralSpeed = 100;
+//
+//    // Backup for backupDistance
+//    moveForward(sensor_data, backupDistance, backupSpeed);
+//
+//    // Turn to the correct side
+//    if (sensorTriggered == 'r') {
+//        turnToAngle(sensor_data, desiredAngle);              // perform counter-clockwise turn
+//    } else if (sensorTriggered == 'l') {
+//        turnToAngle(sensor_data, -desiredAngle);             // perform clockwise turn
+//    } else {
+//        printf("%s", "Something went crazy if we are here!");
+//    }
+//
+//    // Move laterally
+//    moveForward(sensor_data, lateralDistance, lateralSpeed);
+//
+//    // Turn to the initial orientation
+//    if (sensorTriggered == 'r') {
+//        turnToAngle(sensor_data, -desiredAngle);            // perform clockwise turn
+//    } else if (sensorTriggered == 'l') {
+//        turnToAngle(sensor_data, desiredAngle);             // perform counter-clockwise turn
+//    } else {
+//        printf("%s", "Something went crazy if we are here!");
+//    }
+//
+//    // We subtract 150 millimeters from traveled distance, compensating 15cm back up movement
+//    *traveled = *traveled - 150;
+//}
 
 
 

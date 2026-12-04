@@ -8,6 +8,21 @@ struct robot_state {
     int orientation;
 };
 
+// ~~~ State variables ~~~
+int are_we_parallel = 0/1;
+int have_we_found_new_shelf_during_scan = 0/1;
+int shelf_scanned = 6/7;
+
+
+
+
+
+
+// ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+
+
+
 
 // Stage 1
 

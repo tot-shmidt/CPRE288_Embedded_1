@@ -74,6 +74,12 @@ MoveStatus moveForward(oi_t *sensor_data, double distanceCentimeters, short whee
 MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed, char safeMovement);
 
 
+/*
+ * Robot aquires pose perpendicular to the boundary of the testing filed, then it calculates
+ * RobotPose with necessary heading and point, so that the robot can reach that trajectory.
+ */
+struct RobotPose getParallelTrajectory(oi_t *sensor_data);
+
 ///*
 // * Moves the robot forward for a certain distance based on centimeters parameter.
 // */
@@ -84,10 +90,29 @@ MoveStatus moveToPoint(oi_t *sensor_data, struct Point target, short wheelsSpeed
  */
 int moveForwardWithBump(oi_t *sensor_data, int distanceCentimeters, short wheelsSpeed);
 
+
+/**
+ * Face the robot towards a shelf. Middle_point is the point between two pillars of the shelf.
+ */
+void faceShelf(oi_t *sensor_data, struct Point middle_point);
+
+
+/**
+ * Perpendicular test.
+ */
+char perpendicular_test(oi_t *sensor_data);
+
 /*
  * Turns the robot to a certain angle without displacement.
  */
 void turnDegrees(oi_t *sensor_data, double desiredAngle);
+
+/*
+ * This version updates cliff data every call to oi_update, so turn can terminate when two front
+ * sensors see WHITE. (Positive angle - counter-clockwise, negative angle - clockwise).
+ * Returns 1 if aligned on WHITE, 0 if max angle was reached.
+ */
+char turnDegreesWithCliff(oi_t *sensor_data, double desiredAngle);
 
 /*
  * Rotates the robot to face an absolute global heading (in degrees), relatively to global X,Y axis.

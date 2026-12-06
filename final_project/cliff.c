@@ -8,7 +8,7 @@ int cliff_fl;
 int cliff_l;
 
 //BOT 20 & 24 (Value different depending on BOT)
-#define YELLOW_THRESHOLD 3800
+#define YELLOW_THRESHOLD 4000
 #define WHITE_THRESHOLD 2700
 #define BLACK_THRESHOLD 100
 
